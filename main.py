@@ -19,7 +19,6 @@ from fl_types import J_Piece, P_Info, Jigsaw
 from find_rotation import find_rotation
 from fl_core import rotate_line, show_image, get_bounding_box_from_lines, rotate_point, draw_poly
 from fl_core import rotate_and_transform_point, draw_triangle
-from find_corners import find_corners
 from get_piece_info import get_piece_info
 from fl_remove_background import fl_remove_background
 from fl_pad_and_scale import fl_pad_and_scale
@@ -43,13 +42,26 @@ def main():
         if image is None:
             print(f"Error: Could not load image from {args.picture}")
             sys.exit(1)
-        
-        # if the image is less than 500 x 500 then enlarge it to 500 x 500 for better processing. 
-        # We can use cv2.resize for this, and we can use interpolation to maintain quality. This will help us ensure that the line detection and rotation estimation works well even for smaller images.
-        scale_factor = max(1.0, 2000.0 / max(image.shape[0], image.shape[1]))
-        #resized_image = image.copy()
-        resized_image = cv2.resize(image, (0, 0), fx=scale_factor, fy=scale_factor, interpolation=cv2.INTER_CUBIC)
-        print(f"Loaded image from {args.picture} with original size {image.shape[1]}x{image.shape[0]}, resized to {resized_image.shape[1]}x{resized_image.shape[0]} for processing.")
+
+        jigsaw = Jigsaw()
+        size_r = re.split(r'x', args.size, maxsplit=1, flags=re.IGNORECASE)
+        if size_r: # size_r[0] is width, size_r[1] is height
+            jigsaw.set_dim(int(size_r[0]), int(size_r[1]))
+        else:
+            print("Error - jigsaw dimensions must be set using -s WxH.")
+            exit(1)
+
+        # If we have fewer than 4 pieces then make sure image is large enough to process.
+
+        if jigsaw.num_pieces > 4:
+            # if the image is less than 500 x 500 then enlarge it to 500 x 500 for better processing. 
+            # We can use cv2.resize for this, and we can use interpolation to maintain quality. This will help us ensure that the line detection and rotation estimation works well even for smaller images.
+            scale_factor = max(1.0, 2000.0 / max(image.shape[0], image.shape[1]))
+            resized_image = cv2.resize(image, (0, 0), fx=scale_factor, fy=scale_factor, interpolation=cv2.INTER_CUBIC)
+            print(f"Loaded image from {args.picture} with original size {image.shape[1]}x{image.shape[0]}, resized to {resized_image.shape[1]}x{resized_image.shape[0]} for processing.")
+        else:
+            resized_image = image.copy()
+            print(f"Loaded image from {args.picture} with original size {image.shape[1]}x{image.shape[0]}. Only {jigsaw.num_pieces} so keeping original size.")
         
         # Clean up image to make it easier to analyze a jigsaw piece.
         pre_processed_image = fl_remove_background(resized_image, debug=args.debug, image_type=args.type)
@@ -75,7 +87,7 @@ def main():
         for piece in pieces:
             info = piece.info
             idx = info.id
-            # if idx != 1: continue
+            if info.id is None: continue
 
             print(f"\nProcessing Piece number {info.id+1} (ID is {info.id} ): Bounding Box = {info.box}, Centroid = {info.centroid}, Area = {info.area}")
 
@@ -138,15 +150,8 @@ def main():
 
         show_image(resized_image, "Orig with corners.", max_side=2000, wait_for_key=True)
 
-        jigsaw = Jigsaw()
         jigsaw.unplaced = pieces
 
-        size_r = re.split(r'x', args.size, maxsplit=1, flags=re.IGNORECASE)
-        if size_r: # size_r[0] is width, size_r[1] is height
-            jigsaw.set_dim(int(size_r[0]), int(size_r[1]))
-        else:
-            print("Error - jigsaw dimensions must be set using -s WxH.")
-            exit(1)
         res = solve_puzzle(jigsaw)
 
         cv2.waitKey(0)
@@ -158,3 +163,9 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+# Single corner piece
+# python .\main.py -p .\Images\By_12_Piece_B.jpg -s 1x1
+
+# 6x6
+# python .\main.py -p .\Images\dino36.jpg -t reverse -s 6x6
