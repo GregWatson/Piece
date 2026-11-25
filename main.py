@@ -51,21 +51,23 @@ def main():
             print("Error - jigsaw dimensions must be set using -s WxH.")
             exit(1)
 
-        # If we have fewer than 4 pieces then make sure image is large enough to process.
-
-        if jigsaw.num_pieces > 4:
-            # if the image is less than 500 x 500 then enlarge it to 500 x 500 for better processing. 
-            # We can use cv2.resize for this, and we can use interpolation to maintain quality. This will help us ensure that the line detection and rotation estimation works well even for smaller images.
-            scale_factor = max(1.0, 2000.0 / max(image.shape[0], image.shape[1]))
+        # Scale it so we have at least <pix_per_piece> pixels per side per piece.
+        pix_per_piece = 300
+        x_pix_min = pix_per_piece * jigsaw.dim[0] 
+        y_pix_min = pix_per_piece * jigsaw.dim[1]
+        x_scale = x_pix_min / image.shape[1]
+        y_scale = y_pix_min / image.shape[0]
+        scale_factor = max(x_scale, y_scale)
+        # print(f"xscale: {x_scale}   y_scale: {y_scale}. Chosen = {scale_factor}")
+        if abs(scale_factor - 1.0) > 0.1:
             resized_image = cv2.resize(image, (0, 0), fx=scale_factor, fy=scale_factor, interpolation=cv2.INTER_CUBIC)
             print(f"Loaded image from {args.picture} with original size {image.shape[1]}x{image.shape[0]}, resized to {resized_image.shape[1]}x{resized_image.shape[0]} for processing.")
         else:
             resized_image = image.copy()
-            print(f"Loaded image from {args.picture} with original size {image.shape[1]}x{image.shape[0]}. Only {jigsaw.num_pieces} so keeping original size.")
-        
+
         # Clean up image to make it easier to analyze a jigsaw piece.
         pre_processed_image = fl_remove_background(resized_image, debug=args.debug, image_type=args.type)
-        show_image(pre_processed_image, str="Pre-processed", max_side=1000, wait_for_key=True)
+        show_image(pre_processed_image, str="Pre-processed (scaled)", max_side=1000, wait_for_key=True)
 
         # Find basic info on each piece in the image using the get_piece_info function.
         piece_info: list [P_Info] = get_piece_info(pre_processed_image)
@@ -87,9 +89,10 @@ def main():
         for piece in pieces:
             info = piece.info
             idx = info.id
-            if info.id is None: continue
+            if idx is None: continue
+            if idx != 14: continue
 
-            print(f"\nProcessing Piece number {info.id+1} (ID is {info.id} ): Bounding Box = {info.box}, Centroid = {info.centroid}, Area = {info.area}")
+            print(f"\nProcessing Piece number {info.id+1} of {len(pieces)} (ID is {info.id} ): Bounding Box = {info.box}, Centroid = {info.centroid}, Area = {info.area}")
 
             # process_piece does the heavy lifting to analyze each piece and extract import information
             # such as edge types, lines, and corner points.
@@ -97,6 +100,10 @@ def main():
             ok = process_piece(piece, pre_processed_image, debug=args.debug)
             if not ok:
                 print(f"Processing of piece {info.id} failed. Skipping this piece.")
+                sys.exit()
+
+            print(f"Processed piece {idx}: {str(piece.info.piece_type)} Edges: {piece.print_edges()}")
+            # if idx == 14: sys.exit(1)
 
             triangles = piece.rot['triangles']
             rotation_angle_rad = piece.rot['rotation_angle_rad']
@@ -134,13 +141,14 @@ def main():
                 cv2.circle(resized_image, corner_point, 10, (0, 0, 255), -1)
 
             # Also add tabs and blank keep outs to original image
-            for bbox in tab_keep_outs + blank_keep_outs:
+            for ix, bbox in enumerate(tab_keep_outs + blank_keep_outs):
                 tl_bbox, br_bbox = bbox
                 tr_bbox = (br_bbox[0], tl_bbox[1])
                 bl_bbox = (tl_bbox[0], br_bbox[1])
                 pts = [tl_bbox, br_bbox, tr_bbox, bl_bbox]
                 orig_pts = [ rotate_and_transform_point(pt, (cx,cy), -rotation_angle_rad, inverse_transform_fn) for pt in pts ]
-                draw_poly(resized_image, orig_pts, color=(250, 0, 0), thickness=4)
+                color = (250,0,0) if ix < len(tab_keep_outs) else (0,250,0)
+                draw_poly(resized_image, orig_pts, color=color, thickness=4)
         
             # Put number on piece
             cv2.putText(resized_image, f"{idx}", (info.centroid[0] - 20, info.centroid[1] + 20) , cv2.FONT_HERSHEY_SIMPLEX, 3.0, (50, 50, 50), 5)
