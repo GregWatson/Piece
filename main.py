@@ -90,7 +90,7 @@ def main():
             info = piece.info
             idx = info.id
             if idx is None: continue
-            if idx != 14: continue
+            # if idx != 14: continue
 
             print(f"\nProcessing Piece number {info.id+1} of {len(pieces)} (ID is {info.id} ): Bounding Box = {info.box}, Centroid = {info.centroid}, Area = {info.area}")
 
