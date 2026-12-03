@@ -33,6 +33,7 @@ def main():
     parser.add_argument("-e", "--edges", help="Convert image specified by -p to an image of just edges, and save it to specified file.", type=str)
     parser.add_argument("-d", "--debug", action="store_true", help="Enable debug mode with verbose output")
     parser.add_argument("-s", "--size", help="Specify jigsaw size in pieces: WxH. Default 6x6", type=str, default='6x6')
+    parser.add_argument("-o", "--ordered", action="store_true", help="Order pieces from top left to bottom right")
 
     args = parser.parse_args()
 
@@ -72,7 +73,8 @@ def main():
         # Find basic info on each piece in the image using the get_piece_info function.
         piece_info: list [P_Info] = get_piece_info(pre_processed_image)
         pieces = [ J_Piece(info=info) for info in piece_info ]
-
+        if args.ordered: 
+            pieces = jigsaw.set_order(pieces)
         print(f"Detected {len(pieces)} piece(s) in the image.")
 
         # pieces_img = pre_processed_image.copy()
@@ -156,7 +158,7 @@ def main():
             # Show centroid
             cv2.circle(resized_image, info.centroid, 5, (200,30,30), 6)
 
-        show_image(resized_image, "Orig with corners.", max_side=2000, wait_for_key=True)
+        show_image(resized_image, "Orig with corners.", max_side=1500, wait_for_key=True)
 
         jigsaw.unplaced = pieces
 
