@@ -156,7 +156,7 @@ def main():
             cv2.putText(resized_image, f"{idx}", (info.centroid[0] - 20, info.centroid[1] + 20) , cv2.FONT_HERSHEY_SIMPLEX, 3.0, (50, 50, 50), 5)
 
             # Show centroid
-            cv2.circle(resized_image, info.centroid, 5, (200,30,30), 6)
+            cv2.circle(img=resized_image, center=info.centroid, radius=5, color=(200,30,30), thickness = 6)
 
         show_image(resized_image, "Orig with corners.", max_side=1500, wait_for_key=True)
 
