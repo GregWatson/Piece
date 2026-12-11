@@ -158,7 +158,7 @@ def main():
             # Show centroid
             cv2.circle(img=resized_image, center=info.centroid, radius=5, color=(200,30,30), thickness = 6)
 
-        show_image(resized_image, "Orig with corners.", max_side=1500, wait_for_key=True)
+        # show_image(resized_image, "Orig with corners.", max_side=1500, wait_for_key=True)
 
         jigsaw.unplaced = pieces
 
