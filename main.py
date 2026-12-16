@@ -18,13 +18,14 @@ if module_path not in sys.path:
 from fl_types import J_Piece, P_Info, Jigsaw
 from find_rotation import find_rotation
 from fl_core import rotate_line, show_image, get_bounding_box_from_lines, rotate_point, draw_poly
-from fl_core import rotate_and_transform_point, draw_triangle
+from fl_core import rotate_and_transform_point, draw_triangle, read_image
 from get_piece_info import get_piece_info
 from fl_remove_background import fl_remove_background
 from fl_pad_and_scale import fl_pad_and_scale
 from find_triangles import find_triangles_from_corners
 from process_piece import process_piece
 from solve_puzzle import solve_puzzle
+from find_piece_outlines import find_piece_outlines
 
 def main():
     parser = argparse.ArgumentParser(description="Piece Project CLI")
@@ -34,15 +35,22 @@ def main():
     parser.add_argument("-d", "--debug", action="store_true", help="Enable debug mode with verbose output")
     parser.add_argument("-s", "--size", help="Specify jigsaw size in pieces: WxH. Default 6x6", type=str, default='6x6')
     parser.add_argument("-o", "--ordered", action="store_true", help="Order pieces from top left to bottom right")
+    parser.add_argument("-x", "--experimental", action="store_true", help="Let's experiment!")
 
     args = parser.parse_args()
 
-    
+    if args.experimental:
+        print("Experimental mode enabled.")
+        pieces = find_piece_outlines(args.picture, debug=args.debug)
+        for p in pieces:
+            show_image(p, str="Piece", scale=1.0, wait_for_key=True)
+        print(f"Found {len(pieces)} pieces.")
+        sys.exit(0)
+
+
     if args.picture:
-        image = cv2.imread(args.picture)
-        if image is None:
-            print(f"Error: Could not load image from {args.picture}")
-            sys.exit(1)
+        print(f"Picture path is {args.picture}")
+        image, alpha = read_image(args.picture)
 
         jigsaw = Jigsaw()
         size_r = re.split(r'x', args.size, maxsplit=1, flags=re.IGNORECASE)
@@ -66,26 +74,21 @@ def main():
         else:
             resized_image = image.copy()
 
-        # Clean up image to make it easier to analyze a jigsaw piece.
-        pre_processed_image = fl_remove_background(resized_image, debug=args.debug, image_type=args.type)
-        show_image(pre_processed_image, str="Pre-processed (scaled)", max_side=1000, wait_for_key=True)
+        # # Clean up image to make it easier to analyze a jigsaw piece.
+        # pre_processed_image = fl_remove_background(resized_image, debug=args.debug, image_type=args.type)
+        # show_image(pre_processed_image, str="Pre-processed (scaled)", max_side=1000, wait_for_key=True)
 
-        # Find basic info on each piece in the image using the get_piece_info function.
-        piece_info: list [P_Info] = get_piece_info(pre_processed_image)
-        pieces = [ J_Piece(info=info) for info in piece_info ]
-        if args.ordered: 
-            pieces = jigsaw.set_order(pieces)
+        # # Find basic info on each piece in the image using the get_piece_info function.
+        # piece_info: list [P_Info] = get_piece_info(pre_processed_image)
+
+        # Analyze the main image using cv2.findContours to extract an outline image for each piece,
+        # as well as some basic piece info.
+        pieces = find_piece_outlines(resized_image, alpha=alpha)
+        pieces = jigsaw.set_order(pieces)
+
         print(f"Detected {len(pieces)} piece(s) in the image.")
 
         # pieces_img = pre_processed_image.copy()
-        # for idx, piece in enumerate(pieces):
-        #     print(f"Piece {idx+1}: Bounding Box = {piece['box']}, Centroid = {piece['centroid']}, Area = {piece['area']}")
-        #     # draw bbox and centroid in grey
-        #     x,y,w,h = piece['box']
-        #     cv2.rectangle(pieces_img, (x,y), (x+w, y+h), (127,127,127),2)
-        #     cv2.circle(pieces_img, (int(piece['centroid'][0]), int(piece['centroid'][1])), 5, (127,127,127), -1)
-        # show_image(pieces_img, str="Pre-processed Image with bbox and centroids", max_side=1000, wait_for_key=True)
-
 
         # for each piece, we want to find the edges and lines and corners.
         for piece in pieces:
@@ -94,17 +97,17 @@ def main():
             if idx is None: continue
             # if idx != 14: continue
 
-            print(f"\nProcessing Piece number {info.id+1} of {len(pieces)} (ID is {info.id} ): Bounding Box = {info.box}, Centroid = {info.centroid}, Area = {info.area}")
+            # print(f"\nProcessing Piece number {info.id+1} of {len(pieces)} (ID is {info.id} ): Bounding Box = {info.box}, Centroid = {info.centroid}, Area = {info.area}")
 
-            # process_piece does the heavy lifting to analyze each piece and extract import information
+            # process_piece does the heavy lifting to analyze each piece and extract detailed information
             # such as edge types, lines, and corner points.
 
-            ok = process_piece(piece, pre_processed_image, debug=args.debug)
+            ok = process_piece(piece, resized_image, debug=args.debug)
             if not ok:
                 print(f"Processing of piece {info.id} failed. Skipping this piece.")
                 sys.exit()
 
-            print(f"Processed piece {idx}: {str(piece.info.piece_type)} Edges: {piece.print_edges()}")
+            # print(f"Processed piece {idx}: {str(piece.info.piece_type)} Edges: {piece.print_edges()}")
             # if idx == 14: sys.exit(1)
 
             triangles = piece.rot['triangles']
@@ -177,5 +180,7 @@ if __name__ == "__main__":
 # Single corner piece
 # python .\main.py -p .\Images\By_12_Piece_B.jpg -s 1x1
 
-# 6x6
+# 6x6 unordered
 # python .\main.py -p .\Images\dino36.jpg -t reverse -s 6x6
+# 6x6 ordered
+# python .\main.py -p .\Images\dino36ordered.jpg -t reverse -s 6x6 -o
